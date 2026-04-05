@@ -1,0 +1,172 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────
+//  TABLE 1: users
+// ─────────────────────────────────────────
+
+model User {
+  id               String    @id @default(cuid())
+  email            String    @unique
+  name             String
+  password         String?
+  image            String?
+  role             Role      @default(USER)
+  plan             Plan      @default(FREE)
+  planExpiresAt    DateTime?
+  razorpayCustomerId String? @unique
+  aiQueryCount     Int       @default(0)
+  aiQueryResetDate DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  sessions         Session[]
+  papers           UserPaperProgress[]
+  payments         Payment[]
+  accounts         Account[]
+}
+
+// ─────────────────────────────────────────
+//  NEXTAUTH REQUIRED MODELS
+// ─────────────────────────────────────────
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier   String
+  token        String   @unique
+  expires      DateTime
+  @@unique([identifier, token])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([provider, providerAccountId])
+}
+
+// ─────────────────────────────────────────
+//  PYQ DATA MODELS
+// ─────────────────────────────────────────
+
+model ExamCategory {
+  id        String  @id @default(cuid())
+  name      String  @unique
+  slug      String  @unique
+  logoUrl   String?
+  papers    Paper[]
+  createdAt DateTime @default(now())
+}
+
+model Paper {
+  id          String   @id @default(cuid())
+  title       String
+  examId      String
+  exam        ExamCategory @relation(fields: [examId], references: [id], onDelete: Cascade)
+  year        Int
+  subject     String
+  fileUrl     String?
+  sourceUrl   String?
+  pageCount   Int?
+  questions   Question[]
+  progress    UserPaperProgress[]
+  createdAt   DateTime @default(now())
+  scrapedAt   DateTime?
+  isVerified  Boolean  @default(false)
+  @@unique([examId, year, subject])
+  @@index([year])
+  @@index([examId])
+}
+
+model Question {
+  id          String   @id @default(cuid())
+  paperId     String
+  paper       Paper    @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  questionNo  Int
+  text        String   @db.Text
+  optionA     String?
+  optionB     String?
+  optionC     String?
+  optionD     String?
+  answer      String?
+  explanation String?  @db.Text
+  subject     String?
+  topic       String?
+  createdAt   DateTime @default(now())
+  @@unique([paperId, questionNo])
+  @@index([paperId])
+}
+
+model UserPaperProgress {
+  id          String   @id @default(cuid())
+  userId      String
+  paperId     String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paper       Paper    @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  startedAt   DateTime @default(now())
+  completedAt DateTime?
+  score       Int?
+  @@unique([userId, paperId])
+}
+
+model Payment {
+  id                  String        @id @default(cuid())
+  userId              String
+  user                User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  razorpayOrderId     String        @unique
+  razorpayPaymentId   String?       @unique
+  razorpaySignature   String?
+  amount              Int
+  currency            String        @default("INR")
+  status              PaymentStatus @default(PENDING)
+  plan                Plan
+  planDuration        Int
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+}
+
+// ─────────────────────────────────────────
+//  ENUMS
+// ─────────────────────────────────────────
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Plan {
+  FREE
+  PRO
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
